@@ -1,0 +1,1005 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Змейка для тебя</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    background: #1a1a2e;
+    color: #eee;
+    font-family: Arial, sans-serif;
+    padding: 16px;
+    position: relative;
+    overflow: hidden;
+  }
+  /* фоновый канвас со змейками */
+  #bgCanvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 0;
+    pointer-events: none;
+    opacity: 0.55;
+  }
+  h1 { margin: 10px; font-size: 24px; }
+  canvas.game {
+    background: #16213e;
+    border: 2px solid #0f3460;
+    border-radius: 8px;
+    outline: none;
+  }
+  #score { margin: 10px; font-size: 18px; color: #e94560; }
+  #hint { margin-top: 8px; font-size: 14px; color: #888; text-align: center; }
+  .screen {
+    display: flex; flex-direction: column; align-items: center; gap: 12px;
+    position: relative; z-index: 1;
+  }
+  .hidden { display: none !important; }
+  .menu-box {
+    background: rgba(22, 33, 62, 0.92);
+    border: 2px solid #0f3460;
+    border-radius: 12px;
+    padding: 20px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 340px;
+    backdrop-filter: blur(3px);
+  }
+  .menu-box h2 { margin: 0 0 4px; font-size: 19px; text-align: center; }
+  .menu-box input {
+    padding: 10px;
+    border-radius: 8px;
+    border: 1px solid #0f3460;
+    background: #1a1a2e;
+    color: #eee;
+    font-size: 15px;
+  }
+  .menu-box input:focus { outline: 1px solid #e94560; }
+  button {
+    padding: 10px;
+    border: none;
+    border-radius: 8px;
+    background: #e94560;
+    color: #fff;
+    font-size: 15px;
+    cursor: pointer;
+    font-weight: bold;
+  }
+  button:hover { background: #c73650; }
+  button.secondary { background: #0f3460; }
+  button.secondary:hover { background: #164a85; }
+  .msg { font-size: 13px; min-height: 18px; text-align: center; color: #e94560; }
+  .msg.ok { color: #4ecca3; }
+  .record-info { text-align: center; font-size: 15px; color: #4ecca3; }
+  .settings-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 14px;
+    gap: 10px;
+  }
+  .settings-row label { flex: 1; }
+  .settings-row input[type="color"] {
+    width: 48px;
+    height: 32px;
+    padding: 0;
+    border: 1px solid #0f3460;
+    border-radius: 6px;
+    background: none;
+    cursor: pointer;
+  }
+  .settings-hint { font-size: 12px; color: #888; text-align: center; }
+  .skin-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .skin-card {
+    background: #1a1a2e;
+    border: 2px solid #0f3460;
+    border-radius: 10px;
+    padding: 8px;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    transition: border-color .15s;
+  }
+  .skin-card:hover { border-color: #2ecc71; }
+  .skin-card.active { border-color: #e94560; box-shadow: 0 0 0 1px #e94560 inset; }
+  .skin-preview { width: 100%; height: 26px; border-radius: 6px; }
+  .skin-name { font-size: 12px; color: #ccc; }
+  .instructions-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .instructions-table td { padding: 6px 8px; vertical-align: top; }
+  .instructions-table td:first-child {
+    width: 110px; color: #4ecca3; font-weight: bold; white-space: nowrap;
+  }
+  .instructions-list { margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.5; }
+  .instructions-list li { margin-bottom: 6px; }
+</style>
+</head>
+<body>
+<!-- Фоновые змейки -->
+<canvas id="bgCanvas"></canvas>
+<div id="menuScreen" class="screen">
+  <h1>🐍 Змейка для тебя</h1>
+  <div id="guestBlock" class="menu-box hidden">
+    <h2>Вы не авторизованы</h2>
+    <div class="msg">Войдите, чтобы сохранять личный рекорд.</div>
+    <button onclick="showAuth()">Войти / Зарегистрироваться</button>
+    <button class="secondary" onclick="startGame()">Играть без аккаунта</button>
+    <button class="secondary" onclick="showInstructions()">📖 Инструкция</button>
+    <button class="secondary" onclick="showSettings()">🎨 Оформление и скины</button>
+  </div>
+  <div id="authBlock" class="menu-box hidden">
+    <h2>Вход / Регистрация</h2>
+    <input id="authLogin" type="text" placeholder="Логин" maxlength="20" autocomplete="off">
+    <input id="authPass" type="password" placeholder="Пароль" maxlength="30">
+    <div id="authMsg" class="msg"></div>
+    <button onclick="login()">Войти</button>
+    <button class="secondary" onclick="register()">Зарегистрироваться</button>
+    <button class="secondary" onclick="showGuest()">Назад</button>
+  </div>
+  <div id="userBlock" class="menu-box hidden">
+    <h2 id="helloUser">Привет!</h2>
+    <div class="record-info" id="userRecord">Личный рекорд: 0</div>
+    <button onclick="startGame()">Играть</button>
+    <button class="secondary" onclick="showInstructions()">📖 Инструкция</button>
+    <button class="secondary" onclick="showSettings()">🎨 Оформление и скины</button>
+    <button class="secondary" onclick="logout()">Выйти</button>
+  </div>
+  <div id="instructionsBlock" class="menu-box hidden">
+    <h2>📖 Инструкция</h2>
+    <div style="font-size:14px; color:#ccc;">Управление:</div>
+    <table class="instructions-table">
+      <tr><td>← ↑ → ↓</td><td>движение змейки</td></tr>
+      <tr><td>Пробел</td><td>пауза / продолжить</td></tr>
+      <tr><td>Enter</td><td>рестарт после проигрыша</td></tr>
+      <tr><td>Esc</td><td>выход в главное меню</td></tr>
+    </table>
+    <div style="font-size:14px; color:#ccc; margin-top:6px;">Правила:</div>
+    <ul class="instructions-list">
+      <li>🍎 Яблоко — +1 к счёту и длине.</li>
+      <li>🍐 Груша — большой баф: +4 к счёту и длине (выпадает редко, ~5%).</li>
+      <li>💥 При столкновении со стеной или хвостом змейка взрывается.</li>
+      <li>🏆 Рекорд сохраняется, если вы вошли в аккаунт.</li>
+      <li>🎨 В «Оформлении и скинах» можно сменить фон, сетку и скин змейки.</li>
+    </ul>
+    <button class="secondary" onclick="hideInstructions()">Назад</button>
+  </div>
+  <div id="settingsBlock" class="menu-box hidden">
+    <h2>🎨 Оформление и скины</h2>
+    <div class="settings-row">
+      <label for="bgColor">Фон поля</label>
+      <input type="color" id="bgColor">
+    </div>
+    <div class="settings-row">
+      <label for="gridColor">Цвет сетки</label>
+      <input type="color" id="gridColor">
+    </div>
+    <div class="settings-hint" style="margin-top:6px;">Скин змейки:</div>
+    <div class="skin-grid" id="skinGrid"></div>
+    <div class="settings-hint">Скин задаёт стиль змейки. Настройки сохраняются.</div>
+    <button onclick="resetSettings()">Сбросить по умолчанию</button>
+    <button class="secondary" onclick="hideSettings()">Назад</button>
+  </div>
+</div>
+<div id="gameScreen" class="screen hidden">
+  <h1>🐍 Змейка для тебя</h1>
+  <div id="score">Счёт: 0</div>
+  <canvas id="game" class="game" width="400" height="400" tabindex="0"></canvas>
+  <div id="hint">Стрелки ← ↑ → ↓ — движение. Пробел — пауза. Enter — рестарт, Esc — меню.</div>
+  <button class="secondary" onclick="backToMenu()">В главное меню</button>
+</div>
+<script>
+/* ================== ХРАНИЛИЩЕ ================== */
+const USERS_KEY = 'snake_users_v2';
+const SESSION_KEY = 'snake_session_v1';
+const THEME_KEY = 'snake_theme_v2';
+function loadUsers() {
+  try { return JSON.parse(localStorage.getItem(USERS_KEY)) || {}; }
+  catch { return {}; }
+}
+function saveUsers(users) { localStorage.setItem(USERS_KEY, JSON.stringify(users)); }
+function currentLogin() { return localStorage.getItem(SESSION_KEY); }
+function setSession(login) {
+  if (login) localStorage.setItem(SESSION_KEY, login);
+  else localStorage.removeItem(SESSION_KEY);
+}
+/* ================== СКИНЫ ================== */
+const SKINS = {
+  classic: { name: 'Классика',  body: '#2ecc71', head: '#4ecca3', style: 'plain' },
+  forest:  { name: 'Лес',       body: '#27ae60', head: '#2ecc71', style: 'stripes' },
+  neon:    { name: 'Неон',      body: '#00e5ff', head: '#00ffc8', style: 'neon' },
+  fire:    { name: 'Огонь',     body: '#e67e22', head: '#f1c40f', style: 'gradient' },
+  purple:  { name: 'Фиолет',    body: '#9b59b6', head: '#c39bd3', style: 'gradient' },
+  scales:  { name: 'Чешуя',     body: '#16a085', head: '#1abc9c', style: 'scales' }
+};
+const DEFAULT_THEME = { bg: '#16213e', grid: '#1f2b4d', skin: 'classic' };
+let theme = { ...DEFAULT_THEME };
+function loadTheme() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(THEME_KEY));
+    if (saved && typeof saved === 'object') theme = { ...DEFAULT_THEME, ...saved };
+  } catch {}
+  if (!SKINS[theme.skin]) theme.skin = 'classic';
+  syncThemeInputs();
+  renderSkinGrid();
+}
+function saveTheme() { localStorage.setItem(THEME_KEY, JSON.stringify(theme)); }
+function syncThemeInputs() {
+  document.getElementById('bgColor').value = theme.bg;
+  document.getElementById('gridColor').value = theme.grid;
+}
+function bindThemeInputs() {
+  document.getElementById('bgColor').addEventListener('input', e => {
+    theme.bg = e.target.value; saveTheme(); draw();
+  });
+  document.getElementById('gridColor').addEventListener('input', e => {
+    theme.grid = e.target.value; saveTheme(); draw();
+  });
+}
+function resetSettings() {
+  theme = { ...DEFAULT_THEME };
+  saveTheme();
+  syncThemeInputs();
+  renderSkinGrid();
+  draw();
+}
+function skinPreviewStyle(skin) {
+  if (skin.style === 'gradient') return `background: linear-gradient(90deg, ${skin.body}, ${skin.head});`;
+  if (skin.style === 'neon') return `background: ${skin.body}; box-shadow: 0 0 8px ${skin.body}, 0 0 16px ${skin.head};`;
+  if (skin.style === 'stripes') return `background: repeating-linear-gradient(45deg, ${skin.body}, ${skin.body} 6px, ${skin.head} 6px, ${skin.head} 12px);`;
+  if (skin.style === 'scales') return `background: radial-gradient(circle at 4px 4px, ${skin.head} 2px, ${skin.body} 3px); background-size: 8px 8px;`;
+  return `background: ${skin.body};`;
+}
+function renderSkinGrid() {
+  const grid = document.getElementById('skinGrid');
+  grid.innerHTML = '';
+  Object.entries(SKINS).forEach(([key, skin]) => {
+    const card = document.createElement('div');
+    card.className = 'skin-card' + (theme.skin === key ? ' active' : '');
+    const prev = document.createElement('div');
+    prev.className = 'skin-preview';
+    prev.style.cssText = skinPreviewStyle(skin);
+    const name = document.createElement('div');
+    name.className = 'skin-name';
+    name.textContent = skin.name;
+    card.appendChild(prev);
+    card.appendChild(name);
+    card.onclick = () => { theme.skin = key; saveTheme(); renderSkinGrid(); draw(); };
+    grid.appendChild(card);
+  });
+}
+/* ================== ХЕШИРОВАНИЕ ================== */
+function simpleHash(str) {
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  for (let r = 0; r < 1000; r++) {
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507);
+    h2 = Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  }
+  h1 = (h1 ^ (h1 >>> 16)) >>> 0;
+  h2 = (h2 ^ (h2 >>> 16)) >>> 0;
+  return h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0');
+}
+function makeSalt() { return Math.random().toString(36).slice(2, 10) + Date.now().toString(36); }
+function hashPassword(pass, salt) { return simpleHash(salt + '::' + pass + '::' + salt); }
+/* ================== ЭКРАНЫ ================== */
+const menuScreen = document.getElementById('menuScreen');
+const gameScreen = document.getElementById('gameScreen');
+const guestBlock = document.getElementById('guestBlock');
+const authBlock  = document.getElementById('authBlock');
+const userBlock  = document.getElementById('userBlock');
+const settingsBlock = document.getElementById('settingsBlock');
+const instructionsBlock = document.getElementById('instructionsBlock');
+const authMsg    = document.getElementById('authMsg');
+function hideMenuPanels() {
+  guestBlock.classList.add('hidden');
+  authBlock.classList.add('hidden');
+  userBlock.classList.add('hidden');
+  settingsBlock.classList.add('hidden');
+  instructionsBlock.classList.add('hidden');
+}
+function showGuest() {
+  hideMenuPanels();
+  guestBlock.classList.remove('hidden');
+}
+function showAuth() {
+  hideMenuPanels();
+  authBlock.classList.remove('hidden');
+  authMsg.textContent = '';
+  document.getElementById('authLogin').value = '';
+  document.getElementById('authPass').value = '';
+}
+function showUser() {
+  const login = currentLogin();
+  const users = loadUsers();
+  hideMenuPanels();
+  userBlock.classList.remove('hidden');
+  document.getElementById('helloUser').textContent = 'Привет, ' + login + '!';
+  document.getElementById('userRecord').textContent = 'Личный рекорд: ' + (users[login]?.record || 0);
+}
+function showSettings() {
+  hideMenuPanels();
+  settingsBlock.classList.remove('hidden');
+  syncThemeInputs();
+  renderSkinGrid();
+}
+function hideSettings() { renderMenu(); }
+function showInstructions() {
+  hideMenuPanels();
+  instructionsBlock.classList.remove('hidden');
+}
+function hideInstructions() { renderMenu(); }
+function renderMenu() {
+  if (currentLogin() && loadUsers()[currentLogin()]) showUser();
+  else { setSession(null); showGuest(); }
+}
+/* ================== АВТОРИЗАЦИЯ ================== */
+function register() {
+  const login = document.getElementById('authLogin').value.trim();
+  const pass  = document.getElementById('authPass').value;
+  if (login.length < 3) return setAuthMsg('Логин должен быть не короче 3 символов.');
+  if (pass.length < 3)  return setAuthMsg('Пароль должен быть не короче 3 символов.');
+  if (!/^[a-zA-Z0-9_а-яА-ЯёЁ-]+$/.test(login)) return setAuthMsg('Логин: только буквы, цифры, _ и -');
+  const users = loadUsers();
+  if (users[login]) return setAuthMsg('Такой логин уже существует.');
+  const salt = makeSalt();
+  users[login] = { salt, hash: hashPassword(pass, salt), record: 0 };
+  saveUsers(users);
+  setSession(login);
+  showUser();
+}
+function login() {
+  const loginVal = document.getElementById('authLogin').value.trim();
+  const pass = document.getElementById('authPass').value;
+  const users = loadUsers();
+  if (!users[loginVal]) return setAuthMsg('Пользователь не найден.');
+  if (users[loginVal].hash !== hashPassword(pass, users[loginVal].salt)) return setAuthMsg('Неверный пароль.');
+  setSession(loginVal);
+  showUser();
+}
+function logout() { setSession(null); showGuest(); }
+function setAuthMsg(text, ok = false) { authMsg.textContent = text; authMsg.classList.toggle('ok', ok); }
+/* ================== ФОНОВЫЕ ЗМЕЙКИ ================== */
+const bgCanvas = document.getElementById('bgCanvas');
+const bgCtx = bgCanvas.getContext('2d');
+let bgSnakes = [];
+let bgRAF = null;
+const BG_SKIN_KEYS = Object.keys(SKINS);
+function resizeBg() {
+  const dpr = window.devicePixelRatio || 1;
+  bgCanvas.width = Math.floor(window.innerWidth * dpr);
+  bgCanvas.height = Math.floor(window.innerHeight * dpr);
+  bgCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+window.addEventListener('resize', resizeBg);
+function makeBgSnake(i) {
+  const skinKey = BG_SKIN_KEYS[i % BG_SKIN_KEYS.length];
+  const skin = SKINS[skinKey];
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  // случайная стартовая позиция и направление
+  const angle = Math.random() * Math.PI * 2;
+  const speed = 0.4 + Math.random() * 0.6;
+  const len = 6 + Math.floor(Math.random() * 10);
+  const cell = 10 + Math.floor(Math.random() * 8);
+  const snake = {
+    skin,
+    cell,
+    segments: [],
+    angle,
+    speed,
+    turnSpeed: (Math.random() - 0.5) * 0.03,
+    wanderPhase: Math.random() * Math.PI * 2,
+    wanderSpeed: 0.005 + Math.random() * 0.01,
+    x: Math.random() * w,
+    y: Math.random() * h,
+    color: skin.body
+  };
+  // начальные сегменты позади головы
+  for (let j = 0; j < len; j++) {
+    snake.segments.push({
+      x: snake.x - Math.cos(angle) * cell * j,
+      y: snake.y - Math.sin(angle) * cell * j
+    });
+  }
+  return snake;
+}
+function initBgSnakes() {
+  resizeBg();
+  bgSnakes = [];
+  const count = Math.max(4, Math.min(9, Math.floor(window.innerWidth / 220)));
+  for (let i = 0; i < count; i++) bgSnakes.push(makeBgSnake(i));
+  if (!bgRAF) bgLoop();
+}
+function bgLoop() {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  bgCtx.clearRect(0, 0, w, h);
+  bgSnakes.forEach(s => {
+    // плавное блуждание
+    s.wanderPhase += s.wanderSpeed;
+    s.angle += s.turnSpeed + Math.sin(s.wanderPhase) * 0.01;
+    // движение головы
+    s.x += Math.cos(s.angle) * s.speed;
+    s.y += Math.sin(s.angle) * s.speed;
+    // если уползла за край — заворачиваем
+    if (s.x < -60) s.x = w + 60;
+    if (s.x > w + 60) s.x = -60;
+    if (s.y < -60) s.y = h + 60;
+    if (s.y > h + 60) s.y = -60;
+    // сегменты тянутся за головой
+    s.segments[0].x = s.x;
+    s.segments[0].y = s.y;
+    for (let i = 1; i < s.segments.length; i++) {
+      const prev = s.segments[i - 1];
+      const cur = s.segments[i];
+      const dx = prev.x - cur.x;
+      const dy = prev.y - cur.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      const target = s.cell;
+      cur.x += dx / dist * (dist - target) * 0.35;
+      cur.y += dy / dist * (dist - target) * 0.35;
+    }
+    // отрисовка тела
+    for (let i = s.segments.length - 1; i >= 1; i--) {
+      const seg = s.segments[i];
+      drawBgSegment(seg, s, i);
+    }
+    // голова
+    drawBgHead(s.segments[0], s);
+  });
+  bgRAF = requestAnimationFrame(bgLoop);
+}
+function drawBgSegment(seg, s, idx) {
+  const skin = s.skin;
+  const size = s.cell * 0.8;
+  if (skin.style === 'gradient') {
+    const g = bgCtx.createLinearGradient(seg.x - size/2, seg.y - size/2, seg.x + size/2, seg.y + size/2);
+    g.addColorStop(0, skin.body);
+    g.addColorStop(1, skin.head);
+    bgCtx.fillStyle = g;
+  } else if (skin.style === 'neon') {
+    bgCtx.fillStyle = skin.body;
+    bgCtx.shadowColor = skin.head;
+    bgCtx.shadowBlur = 8;
+  } else {
+    bgCtx.fillStyle = skin.body;
+  }
+  bgCtx.beginPath();
+  bgCtx.arc(seg.x, seg.y, size / 2, 0, Math.PI * 2);
+  bgCtx.fill();
+  bgCtx.shadowBlur = 0;
+  bgCtx.shadowColor = 'transparent';
+}
+function drawBgHead(seg, s) {
+  const skin = s.skin;
+  const size = s.cell * 0.9;
+  if (skin.style === 'gradient') {
+    const g = bgCtx.createLinearGradient(seg.x - size/2, seg.y - size/2, seg.x + size/2, seg.y + size/2);
+    g.addColorStop(0, skin.body);
+    g.addColorStop(1, skin.head);
+    bgCtx.fillStyle = g;
+  } else {
+    bgCtx.fillStyle = skin.head;
+  }
+  bgCtx.beginPath();
+  bgCtx.arc(seg.x, seg.y, size / 2, 0, Math.PI * 2);
+  bgCtx.fill();
+  // глазки
+  const dx = Math.cos(s.angle);
+  const dy = Math.sin(s.angle);
+  const px = -dy, py = dx;
+  const eyeF = size * 0.15;
+  const eyeS = size * 0.16;
+  const eyeR = size * 0.1;
+  bgCtx.fillStyle = '#fff';
+  for (const sign of [-1, 1]) {
+    bgCtx.beginPath();
+    bgCtx.arc(seg.x + dx * eyeF + px * eyeS * sign, seg.y + dy * eyeF + py * eyeS * sign, eyeR, 0, Math.PI * 2);
+    bgCtx.fill();
+  }
+  bgCtx.fillStyle = '#111';
+  for (const sign of [-1, 1]) {
+    bgCtx.beginPath();
+    bgCtx.arc(seg.x + dx * (eyeF + eyeR*0.4) + px * eyeS * sign, seg.y + dy * (eyeF + eyeR*0.4) + py * eyeS * sign, eyeR * 0.5, 0, Math.PI * 2);
+    bgCtx.fill();
+  }
+}
+/* ================== ИГРА ================== */
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const scoreEl = document.getElementById('score');
+const CELL = 20;
+const COLS = canvas.width / CELL;
+const ROWS = canvas.height / CELL;
+const SPEED = 180;
+const RADIUS = 6;
+const FOOD_APPLE = 'apple';
+const FOOD_PEAR = 'pear';
+const PEAR_CHANCE = 0.05;
+let snake, dir, nextDir, food, score, gameOver, paused, timer;
+let exploding = false;
+let explosionParticles = [];
+let explosionStart = 0;
+let explosionFrame = null;
+let explosionShake = 0;
+function roundRect(x, y, w, h, r) {
+  if (typeof ctx.roundRect === 'function') {
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, r);
+  } else {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  }
+}
+function startGame() {
+  menuScreen.classList.add('hidden');
+  gameScreen.classList.remove('hidden');
+  canvas.focus();
+  init();
+}
+function backToMenu() {
+  clearInterval(timer);
+  cancelAnimationFrame(explosionFrame);
+  exploding = false;
+  gameScreen.classList.add('hidden');
+  menuScreen.classList.remove('hidden');
+  renderMenu();
+}
+function init() {
+  snake = [{x: 5, y: 5}, {x: 4, y: 5}, {x: 3, y: 5}];
+  dir = {x: 1, y: 0};
+  nextDir = {x: 1, y: 0};
+  score = 0;
+  gameOver = false;
+  paused = false;
+  exploding = false;
+  explosionParticles = [];
+  explosionShake = 0;
+  cancelAnimationFrame(explosionFrame);
+  placeFood();
+  scoreEl.textContent = 'Счёт: 0';
+  clearInterval(timer);
+  timer = setInterval(update, SPEED);
+  draw();
+}
+function placeFood() {
+  const type = Math.random() < PEAR_CHANCE ? FOOD_PEAR : FOOD_APPLE;
+  do {
+    food = {
+      x: Math.floor(Math.random() * COLS),
+      y: Math.floor(Math.random() * ROWS),
+      type
+    };
+  } while (snake.some(s => s.x === food.x && s.y === food.y));
+}
+function update() {
+  if (gameOver || paused || exploding) return;
+  if (nextDir.x !== -dir.x || nextDir.y !== -dir.y) dir = nextDir;
+  const head = {x: snake[0].x + dir.x, y: snake[0].y + dir.y};
+  if (head.x < 0 || head.x >= COLS || head.y < 0 || head.y >= ROWS) return startExplosion();
+  if (snake.some(s => s.x === head.x && s.y === head.y)) return startExplosion();
+  snake.unshift(head);
+  if (head.x === food.x && head.y === food.y) {
+    if (food.type === FOOD_PEAR) {
+      score += 4;
+      for (let i = 0; i < 3; i++) {
+        const tail = snake[snake.length - 1];
+        snake.push({x: tail.x, y: tail.y});
+      }
+    } else {
+      score += 1;
+    }
+    scoreEl.textContent = 'Счёт: ' + score;
+    placeFood();
+  } else {
+    snake.pop();
+  }
+  draw();
+}
+/* ---------- ВЗРЫВ ---------- */
+function startExplosion() {
+  if (exploding) return;
+  exploding = true;
+  gameOver = true;
+  clearInterval(timer);
+  explosionStart = performance.now();
+  explosionShake = 12;
+  const colors = ['#e94560', '#f1c40f', '#e67e22', '#ffffff', '#ff6b81', '#ffd166'];
+  explosionParticles = [];
+  snake.forEach((seg, idx) => {
+    const cx = seg.x * CELL + CELL / 2;
+    const cy = seg.y * CELL + CELL / 2;
+    const count = idx === 0 ? 18 : 6;
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 2 + Math.random() * 6;
+      explosionParticles.push({
+        x: cx, y: cy,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 1,
+        life: 1,
+        decay: 0.012 + Math.random() * 0.02,
+        size: 2 + Math.random() * 4,
+        color: colors[Math.floor(Math.random() * colors.length)]
+      });
+    }
+  });
+  for (let i = 0; i < 60; i++) {
+    explosionParticles.push({
+      x: Math.random() * canvas.width,
+      y: Math.random() * canvas.height,
+      vx: (Math.random() - 0.5) * 8,
+      vy: (Math.random() - 0.5) * 8,
+      life: 1,
+      decay: 0.01 + Math.random() * 0.015,
+      size: 1 + Math.random() * 3,
+      color: colors[Math.floor(Math.random() * colors.length)]
+    });
+  }
+  animateExplosion();
+}
+function animateExplosion() {
+  const elapsed = performance.now() - explosionStart;
+  explosionShake = Math.max(0, 12 * (1 - elapsed / 250));
+  explosionParticles.forEach(p => {
+    p.x += p.vx;
+    p.y += p.vy;
+    p.vy += 0.15;
+    p.vx *= 0.99;
+    p.vy *= 0.99;
+    p.life -= p.decay;
+  });
+  explosionParticles = explosionParticles.filter(p => p.life > 0);
+  drawExplosionFrame(elapsed);
+  if (elapsed < 800) {
+    explosionFrame = requestAnimationFrame(animateExplosion);
+  } else {
+    exploding = false;
+    explosionShake = 0;
+    showGameOverScreen();
+  }
+}
+function drawExplosionFrame(elapsed) {
+  const sx = (Math.random() - 0.5) * explosionShake;
+  const sy = (Math.random() - 0.5) * explosionShake;
+  ctx.save();
+  ctx.translate(sx, sy);
+  ctx.fillStyle = theme.bg;
+  ctx.fillRect(-20, -20, canvas.width + 40, canvas.height + 40);
+  ctx.strokeStyle = theme.grid;
+  ctx.lineWidth = 1;
+  for (let x = 0; x <= COLS; x++) {
+    ctx.beginPath(); ctx.moveTo(x * CELL + 0.5, 0); ctx.lineTo(x * CELL + 0.5, canvas.height); ctx.stroke();
+  }
+  for (let y = 0; y <= ROWS; y++) {
+    ctx.beginPath(); ctx.moveTo(0, y * CELL + 0.5); ctx.lineTo(canvas.width, y * CELL + 0.5); ctx.stroke();
+  }
+  if (elapsed < 250) {
+    ctx.fillStyle = `rgba(255, 240, 200, ${0.7 * (1 - elapsed / 250)})`;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+  explosionParticles.forEach(p => {
+    ctx.globalAlpha = Math.max(0, p.life);
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+  ctx.restore();
+}
+/* ---------- ЯБЛОКО / ГРУША ---------- */
+function drawApple(cx, cy, cell) {
+  const s = cell;
+  const cxp = cx + s / 2;
+  const cyp = cy + s / 2;
+  const r = s * 0.32;
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ctx.beginPath();
+  ctx.ellipse(cxp, cy + s - 3, r * 0.9, 2, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#e63946';
+  ctx.beginPath();
+  ctx.arc(cxp, cyp + 1, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.35)';
+  ctx.beginPath();
+  ctx.arc(cxp - r * 0.35, cyp - r * 0.35, r * 0.28, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#6b3e1e';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(cxp, cyp - r + 1);
+  ctx.lineTo(cxp + 1.5, cyp - r - 3);
+  ctx.stroke();
+  ctx.fillStyle = '#2ecc71';
+  ctx.beginPath();
+  ctx.ellipse(cxp + 4, cyp - r - 2, 3, 1.6, -0.6, 0, Math.PI * 2);
+  ctx.fill();
+}
+function drawPear(cx, cy, cell) {
+  const s = cell;
+  const cxp = cx + s / 2;
+  const topY = cy + s * 0.22;
+  const botY = cy + s * 0.72;
+  ctx.save();
+  ctx.shadowColor = '#d4f36b';
+  ctx.shadowBlur = 10;
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ctx.beginPath();
+  ctx.ellipse(cxp, cy + s - 2.5, s * 0.28, 2, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.shadowBlur = 10;
+  ctx.fillStyle = '#c8e04a';
+  ctx.beginPath();
+  ctx.arc(cxp, botY - s * 0.1, s * 0.28, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(cxp, topY + s * 0.05, s * 0.17, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(cxp - s * 0.17, topY + s * 0.05);
+  ctx.quadraticCurveTo(cxp - s * 0.1, botY - s * 0.25, cxp - s * 0.28, botY - s * 0.1);
+  ctx.lineTo(cxp + s * 0.28, botY - s * 0.1);
+  ctx.quadraticCurveTo(cxp + s * 0.1, botY - s * 0.25, cxp + s * 0.17, topY + s * 0.05);
+  ctx.fill();
+  ctx.restore();
+  ctx.fillStyle = 'rgba(255,255,255,0.4)';
+  ctx.beginPath();
+  ctx.arc(cxp - s * 0.1, botY - s * 0.16, s * 0.07, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#6b3e1e';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(cxp, topY - s * 0.1);
+  ctx.lineTo(cxp + 1.5, topY - s * 0.22);
+  ctx.stroke();
+  ctx.fillStyle = '#2ecc71';
+  ctx.beginPath();
+  ctx.ellipse(cxp + 4, topY - s * 0.2, 3, 1.6, -0.6, 0, Math.PI * 2);
+  ctx.fill();
+}
+function drawBodyCell(s) {
+  const skin = SKINS[theme.skin];
+  const x = s.x * CELL, y = s.y * CELL;
+  const px = x + 1, py = y + 1;
+  const w = CELL - 2, h = CELL - 2;
+  const r = RADIUS;
+  if (skin.style === 'plain') {
+    ctx.fillStyle = skin.body;
+    roundRect(px, py, w, h, r);
+    ctx.fill();
+  } else if (skin.style === 'stripes') {
+    ctx.save();
+    roundRect(px, py, w, h, r);
+    ctx.clip();
+    ctx.fillStyle = skin.body;
+    ctx.fillRect(px, py, w, h);
+    ctx.fillStyle = skin.head;
+    for (let i = -h; i < w + h; i += 8) {
+      ctx.beginPath();
+      ctx.moveTo(px + i, py);
+      ctx.lineTo(px + i + 4, py);
+      ctx.lineTo(px + i + 4 - h, py + h);
+      ctx.lineTo(px + i - h, py + h);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  } else if (skin.style === 'neon') {
+    ctx.fillStyle = skin.body;
+    ctx.shadowColor = skin.head;
+    ctx.shadowBlur = 10;
+    roundRect(px, py, w, h, r);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.shadowColor = 'transparent';
+  } else if (skin.style === 'gradient') {
+    const g = ctx.createLinearGradient(px, py, px + w, py + h);
+    g.addColorStop(0, skin.body);
+    g.addColorStop(1, skin.head);
+    ctx.fillStyle = g;
+    roundRect(px, py, w, h, r);
+    ctx.fill();
+  } else if (skin.style === 'scales') {
+    ctx.save();
+    roundRect(px, py, w, h, r);
+    ctx.clip();
+    ctx.fillStyle = skin.body;
+    ctx.fillRect(px, py, w, h);
+    ctx.fillStyle = skin.head;
+    const rr = 2.2;
+    for (let ry = 3; ry < CELL - 2; ry += 6) {
+      for (let rx = 3; rx < CELL - 2; rx += 6) {
+        const off = (Math.floor(ry / 6) % 2) * 3;
+        ctx.beginPath();
+        ctx.arc(px + rx + off, py + ry, rr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+}
+function drawHead(s) {
+  const skin = SKINS[theme.skin];
+  const x = s.x * CELL, y = s.y * CELL;
+  const px = x + 1, py = y + 1;
+  const w = CELL - 2, h = CELL - 2;
+  const r = RADIUS + 1;
+  if (skin.style === 'plain') {
+    ctx.fillStyle = skin.head;
+    roundRect(px, py, w, h, r);
+    ctx.fill();
+  } else if (skin.style === 'gradient') {
+    const g = ctx.createLinearGradient(x, y, x + CELL, y + CELL);
+    g.addColorStop(0, skin.body);
+    g.addColorStop(1, skin.head);
+    ctx.fillStyle = g;
+    roundRect(px, py, w, h, r);
+    ctx.fill();
+  } else if (skin.style === 'neon') {
+    ctx.fillStyle = skin.head;
+    ctx.shadowColor = skin.body;
+    ctx.shadowBlur = 12;
+    roundRect(px, py, w, h, r);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.shadowColor = 'transparent';
+  } else {
+    ctx.fillStyle = skin.head;
+    roundRect(px, py, w, h, r);
+    ctx.fill();
+  }
+  const cx = x + CELL / 2;
+  const cy = y + CELL / 2;
+  const dx = dir.x, dy = dir.y;
+  const pxp = -dy, pyp = dx;
+  const eyeOffset = 4, eyeForward = 3, eyeR = 2.3;
+  ctx.fillStyle = '#fff';
+  for (const sign of [-1, 1]) {
+    ctx.beginPath();
+    ctx.arc(cx + dx * eyeForward + pxp * eyeOffset * sign,
+            cy + dy * eyeForward + pyp * eyeOffset * sign, eyeR, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#111';
+  for (const sign of [-1, 1]) {
+    ctx.beginPath();
+    ctx.arc(cx + dx * (eyeForward + 0.8) + pxp * eyeOffset * sign,
+            cy + dy * (eyeForward + 0.8) + pyp * eyeOffset * sign, 1.1, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.strokeStyle = '#e94560';
+  ctx.lineWidth = 1.5;
+  const tipX = cx + dx * (CELL / 2 + 5);
+  const tipY = cy + dy * (CELL / 2 + 5);
+  const baseX = cx + dx * (CELL / 2 - 1);
+  const baseY = cy + dy * (CELL / 2 - 1);
+  ctx.beginPath();
+  ctx.moveTo(baseX, baseY);
+  ctx.lineTo(tipX, tipY);
+  ctx.stroke();
+  const fork = 3;
+  ctx.beginPath();
+  ctx.moveTo(tipX, tipY);
+  ctx.lineTo(tipX + dx * fork + pxp * fork, tipY + dy * fork + pyp * fork);
+  ctx.moveTo(tipX, tipY);
+  ctx.lineTo(tipX + dx * fork - pxp * fork, tipY + dy * fork - pyp * fork);
+  ctx.stroke();
+}
+function draw() {
+  if (exploding) return;
+  ctx.fillStyle = theme.bg;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.strokeStyle = theme.grid;
+  ctx.lineWidth = 1;
+  for (let x = 0; x <= COLS; x++) {
+    ctx.beginPath(); ctx.moveTo(x * CELL + 0.5, 0); ctx.lineTo(x * CELL + 0.5, canvas.height); ctx.stroke();
+  }
+  for (let y = 0; y <= ROWS; y++) {
+    ctx.beginPath(); ctx.moveTo(0, y * CELL + 0.5); ctx.lineTo(canvas.width, y * CELL + 0.5); ctx.stroke();
+  }
+  if (food.type === FOOD_PEAR) {
+    drawPear(food.x * CELL, food.y * CELL, CELL);
+  } else {
+    drawApple(food.x * CELL, food.y * CELL, CELL);
+  }
+  for (let i = 1; i < snake.length; i++) drawBodyCell(snake[i]);
+  drawHead(snake[0]);
+  if (paused && !gameOver) {
+    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#fff';
+    ctx.font = '28px Arial';
+    ctx.textAlign = 'center';
+    ctx.fillText('Пауза', canvas.width/2, canvas.height/2);
+  }
+}
+function showGameOverScreen() {
+  let recordText = '';
+  const loginName = currentLogin();
+  if (loginName) {
+    const users = loadUsers();
+    if (users[loginName]) {
+      const prev = users[loginName].record || 0;
+      if (score > prev) {
+        users[loginName].record = score;
+        saveUsers(users);
+        recordText = '🎉 Новый личный рекорд!';
+      } else {
+        recordText = 'Личный рекорд: ' + prev;
+      }
+    }
+  } else {
+    recordText = 'Войдите в аккаунт, чтобы сохранить рекорд.';
+  }
+  ctx.fillStyle = 'rgba(0,0,0,0.78)';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#e94560';
+  ctx.font = '32px Arial';
+  ctx.fillText('Игра окончена', canvas.width/2, canvas.height/2 - 50);
+  ctx.fillStyle = '#fff';
+  ctx.font = '22px Arial';
+  ctx.fillText('Счёт: ' + score, canvas.width/2, canvas.height/2 - 5);
+  ctx.fillStyle = '#4ecca3';
+  ctx.font = '18px Arial';
+  ctx.fillText(recordText, canvas.width/2, canvas.height/2 + 30);
+  ctx.fillStyle = '#aaa';
+  ctx.font = '16px Arial';
+  ctx.fillText('Enter — рестарт, Esc — меню', canvas.width/2, canvas.height/2 + 65);
+}
+function handleKey(e) {
+  if (gameScreen.classList.contains('hidden')) return;
+  switch (e.key) {
+    case 'ArrowUp':    nextDir = {x: 0, y: -1}; e.preventDefault(); break;
+    case 'ArrowDown':  nextDir = {x: 0, y: 1};  e.preventDefault(); break;
+    case 'ArrowLeft':  nextDir = {x: -1, y: 0}; e.preventDefault(); break;
+    case 'ArrowRight': nextDir = {x: 1, y: 0};  e.preventDefault(); break;
+    case ' ':
+      if (!gameOver) { paused = !paused; draw(); }
+      e.preventDefault();
+      break;
+    case 'Enter':
+      if (gameOver && !exploding) init();
+      break;
+    case 'Escape':
+      backToMenu();
+      break;
+  }
+}
+document.addEventListener('keydown', handleKey);
+canvas.addEventListener('click', () => canvas.focus());
+/* ================== СТАРТ ================== */
+loadTheme();
+bindThemeInputs();
+renderMenu();
+initBgSnakes();
+</script>
+</body>
+</html>
+
